@@ -7,7 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"bckndlab2/storage"
+	"bckndlab2/src/internal/storage"
 )
 
 type handler struct {

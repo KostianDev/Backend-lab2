@@ -3,8 +3,8 @@ package main
 import (
 	"log"
 
-	"bckndlab2/router"
-	"bckndlab2/storage"
+	"bckndlab2/src/internal/router"
+	"bckndlab2/src/internal/storage"
 )
 
 func main() {
