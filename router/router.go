@@ -27,6 +27,11 @@ func SetupRouter(store *storage.Store) *gin.Engine {
 	r.GET("/category", h.listCategories)
 	r.DELETE("/category", h.deleteCategory)
 
+	r.POST("/record", h.createRecord)
+	r.GET("/record", h.listRecords)
+	r.GET("/record/:id", h.getRecord)
+	r.DELETE("/record/:id", h.deleteRecord)
+
 	return r
 }
 
@@ -127,4 +132,112 @@ func (h handler) deleteCategory(c *gin.Context) {
 	}
 
 	c.Status(http.StatusNoContent)
+}
+
+type createRecordRequest struct {
+	UserID     int     `json:"user_id"`
+	CategoryID int     `json:"category_id"`
+	Amount     float64 `json:"amount"`
+}
+
+func (h handler) createRecord(c *gin.Context) {
+	var req createRecordRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid payload"})
+		return
+	}
+
+	record, err := h.store.CreateRecord(req.UserID, req.CategoryID, req.Amount)
+	if err != nil {
+		switch {
+		case errors.Is(err, storage.ErrUserNotFound):
+			c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
+		case errors.Is(err, storage.ErrCategoryNotFound):
+			c.JSON(http.StatusNotFound, gin.H{"error": "category not found"})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create record"})
+		}
+		return
+	}
+
+	c.JSON(http.StatusCreated, record)
+}
+
+func (h handler) getRecord(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid record id"})
+		return
+	}
+
+	record, err := h.store.GetRecord(id)
+	if err != nil {
+		if errors.Is(err, storage.ErrRecordNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "record not found"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch record"})
+		return
+	}
+
+	c.JSON(http.StatusOK, record)
+}
+
+func (h handler) deleteRecord(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid record id"})
+		return
+	}
+
+	if err := h.store.DeleteRecord(id); err != nil {
+		if errors.Is(err, storage.ErrRecordNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "record not found"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete record"})
+		return
+	}
+
+	c.Status(http.StatusNoContent)
+}
+
+func (h handler) listRecords(c *gin.Context) {
+	userIDParam := c.Query("user_id")
+	categoryIDParam := c.Query("category_id")
+
+	var (
+		userID     *int
+		categoryID *int
+	)
+
+	if userIDParam != "" {
+		id, err := strconv.Atoi(userIDParam)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid user_id"})
+			return
+		}
+		userID = &id
+	}
+
+	if categoryIDParam != "" {
+		id, err := strconv.Atoi(categoryIDParam)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid category_id"})
+			return
+		}
+		categoryID = &id
+	}
+
+	records, err := h.store.FilterRecords(userID, categoryID)
+	if err != nil {
+		if errors.Is(err, storage.ErrRecordFilterInvalid) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "user_id or category_id is required"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list records"})
+		return
+	}
+
+	c.JSON(http.StatusOK, records)
 }
