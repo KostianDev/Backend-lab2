@@ -23,6 +23,10 @@ func SetupRouter(store *storage.Store) *gin.Engine {
 	r.GET("/user/:id", h.getUser)
 	r.DELETE("/user/:id", h.deleteUser)
 
+	r.POST("/category", h.createCategory)
+	r.GET("/category", h.listCategories)
+	r.DELETE("/category", h.deleteCategory)
+
 	return r
 }
 
@@ -79,6 +83,46 @@ func (h handler) deleteUser(c *gin.Context) {
 			return
 		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete user"})
+		return
+	}
+
+	c.Status(http.StatusNoContent)
+}
+
+type categoryRequest struct {
+	Name string `json:"name"`
+}
+
+func (h handler) createCategory(c *gin.Context) {
+	var req categoryRequest
+	if err := c.ShouldBindJSON(&req); err != nil || req.Name == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid payload"})
+		return
+	}
+
+	category := h.store.CreateCategory(req.Name)
+	c.JSON(http.StatusCreated, category)
+}
+
+func (h handler) listCategories(c *gin.Context) {
+	categories := h.store.ListCategories()
+	c.JSON(http.StatusOK, categories)
+}
+
+func (h handler) deleteCategory(c *gin.Context) {
+	idStr := c.Query("id")
+	id, err := strconv.Atoi(idStr)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid category id"})
+		return
+	}
+
+	if err := h.store.DeleteCategory(id); err != nil {
+		if errors.Is(err, storage.ErrCategoryNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "category not found"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete category"})
 		return
 	}
 
